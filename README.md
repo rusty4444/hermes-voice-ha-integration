@@ -200,16 +200,17 @@ cat >> ~/.hermes/.env <<'EOF'
 HASS_URL=http://homeassistant.local:8123
 # Long-lived access token from HA user profile → Security → Long-Lived Access Tokens
 HASS_TOKEN=replace-with-your-long-lived-access-token
-# Optional: bearer token for the HA-to-Hermes WebSocket connection. Leave empty if no auth is needed.
+# Bearer token for the HA-to-Hermes WebSocket connection. Needed when HA is on another host.
 HERMES_HA_WS_TOKEN=
 EOF
 ```
 
 **About the `HASS_URL` format:** The URL must include a scheme (`http://` or `https://`) and a hostname or IP address. For example `http://192.168.1.50:8123`. If you see `"No host part in the URL"`, the URL is missing the `http://` prefix or the hostname.
 
-**About `HERMES_HA_WS_TOKEN`:** This is optional and used to secure the connection **from Home Assistant to Hermes**. Most users do not need it:
+**About `HERMES_HA_WS_TOKEN`:** This secures the connection **from Home Assistant to Hermes**. The receiver listens on all network interfaces and lets the connecting client ask Hermes to control Home Assistant, so a token is needed whenever Home Assistant runs on another machine or container:
 
-- **Leave empty** (or omit) for unauthenticated WebSocket connections.
+- **Leave empty** (or omit) only when Home Assistant runs on the same machine as Hermes. Without a token, the receiver accepts connections from this machine only (127.0.0.1 or ::1) and refuses everyone else with 401.
+- To accept tokenless connections from other hosts anyway, set `HERMES_HA_WS_ALLOW_UNAUTHENTICATED=1`. Anyone who can reach port 7860 can then operate your home through Hermes, so only do this on a network you fully trust.
 - **Set to any string** (e.g. `my-hermes-token`) if you want to require a matching token on the HA side. If you set this, enter the same value in the HA custom integration setup form field "Hermes API / WebSocket token".
 - If unset, the system falls back to `API_SERVER_KEY` or `HERMES_API_KEY` if either is configured.
 
