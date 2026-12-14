@@ -785,7 +785,7 @@ def test_reset_during_hello_does_not_leak_connection_state(
         lambda **_kwargs: ResetOnHelloWebSocket(),
     )
     server = ws_receiver.HermesHAWebSocketServer("127.0.0.1", 0, WS_PATH)
-    request: Any = types.SimpleNamespace(headers={})
+    request: Any = types.SimpleNamespace(headers={}, remote="127.0.0.1")
 
     with pytest.raises(ConnectionResetError, match="peer reset before hello"):
         asyncio.run(server._handle_ws(request))

@@ -917,10 +917,21 @@ class TestVoiceWebSocketReceiver:
         monkeypatch.delenv("HERMES_HA_WS_TOKEN", raising=False)
         monkeypatch.delenv("API_SERVER_KEY", raising=False)
         monkeypatch.delenv("HERMES_API_KEY", raising=False)
-        assert _auth_ok({}) is True
+        monkeypatch.delenv("HERMES_HA_WS_ALLOW_UNAUTHENTICATED", raising=False)
+        # No token: only this machine may connect without one.
+        assert _auth_ok({}, "127.0.0.1") is True
+        assert _auth_ok({}, "::1") is True
+        assert _auth_ok({}) is False
+        assert _auth_ok({}, "192.168.1.20") is False
+        assert _auth_ok({}, "not-an-ip") is False
+        monkeypatch.setenv("HERMES_HA_WS_ALLOW_UNAUTHENTICATED", "1")
+        assert _auth_ok({}, "192.168.1.20") is True
+        monkeypatch.delenv("HERMES_HA_WS_ALLOW_UNAUTHENTICATED")
 
         monkeypatch.setenv("HERMES_HA_WS_TOKEN", "secret")
         assert _auth_ok({}) is False
+        assert _auth_ok({}, "127.0.0.1") is False
+        assert _auth_ok({"Authorization": "Bearer secret"}, "192.168.1.20") is True
         assert _auth_ok({"Authorization": "Bearer secret"}) is True
         assert _auth_ok({"Authorization": "Bearer wrong"}) is False
 

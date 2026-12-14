@@ -15,6 +15,7 @@ import hashlib
 import hmac
 import http.client
 import importlib
+import ipaddress
 import inspect
 import json
 import logging
@@ -174,11 +175,34 @@ def _configured_token() -> str:
     ).strip()
 
 
-def _auth_ok(headers: Mapping[str, str]) -> bool:
-    """Validate Authorization when a receiver token is configured."""
+def _is_loopback_peer(remote: Optional[str]) -> bool:
+    """True when the connecting peer is this machine (127.0.0.0/8 or ::1)."""
+    if not remote:
+        return False
+    try:
+        return ipaddress.ip_address(remote.split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def _unauthenticated_remote_allowed() -> bool:
+    """Explicit opt-in to accept tokenless connections from other hosts."""
+    value = str(_profile_env("HERMES_HA_WS_ALLOW_UNAUTHENTICATED", "") or "")
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _auth_ok(headers: Mapping[str, str], remote: Optional[str] = None) -> bool:
+    """Validate Authorization when a receiver token is configured.
+
+    With no token configured, only loopback peers are accepted unless
+    ``HERMES_HA_WS_ALLOW_UNAUTHENTICATED`` is set: the receiver binds to all
+    interfaces by default and an ``assist_query`` reaches the LLM with Home
+    Assistant control tools, so an open socket lets anyone on the network
+    operate the house.
+    """
     token = _configured_token()
     if not token:
-        return True
+        return _is_loopback_peer(remote) or _unauthenticated_remote_allowed()
     auth = headers.get("Authorization", "")
     if not auth.startswith("Bearer "):
         return False
@@ -550,7 +574,14 @@ class HermesHAWebSocketServer:
     async def _handle_ws(self, request: "aiohttp_web.Request") -> "aiohttp_web.WebSocketResponse":
         assert web is not None
         assert WSMsgType is not None
-        if not _auth_ok(request.headers):
+        if not _auth_ok(request.headers, getattr(request, "remote", None)):
+            if not _configured_token():
+                raise web.HTTPUnauthorized(
+                    text=(
+                        "Set HERMES_HA_WS_TOKEN on Hermes and the same token in the Home "
+                        "Assistant integration to connect from another host"
+                    )
+                )
             raise web.HTTPUnauthorized(text="Invalid bearer token")
 
         ws = web.WebSocketResponse(heartbeat=30)
